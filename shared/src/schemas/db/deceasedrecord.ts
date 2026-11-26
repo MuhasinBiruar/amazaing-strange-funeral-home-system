@@ -18,6 +18,8 @@ export const createDeceasedRecordQuerySchema = z.object({
   representedby: withNullDefault(z.int32()),
   // Setting a default would reset the flag on unrelated PATCHes.
   hasadvanceddecomposition: z.boolean().optional(),
+  /** The body hasn't been identified yet (e.g. brought in by police). */
+  isunidentified: z.boolean().optional(),
 });
 
 export type CreateDeceasedRecordQuery = z.infer<
@@ -45,6 +47,7 @@ export const deceasedRecordSchema = createDeceasedRecordQuerySchema.extend({
    */
   hasmaturedlifeplan: z.boolean(),
   hasadvanceddecomposition: z.boolean(),
+  isunidentified: z.boolean().default(false),
 });
 
 export type DeceasedRecord = z.infer<typeof deceasedRecordSchema>;

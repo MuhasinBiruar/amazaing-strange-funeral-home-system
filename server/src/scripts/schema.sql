@@ -176,6 +176,7 @@ CREATE TABLE public.deceasedrecord (
     dateofdeath date,
     locationofdeath character varying(255),
     hasadvanceddecomposition boolean DEFAULT false NOT NULL,
+    isunidentified boolean DEFAULT false NOT NULL,
     -- When servicestatus last became 'completed'; kept by the trigger below.
     completedat timestamp with time zone
 );
@@ -214,7 +215,10 @@ CREATE TABLE public.package (
     price double precision NOT NULL,
     embalmingperiod integer NOT NULL,
     inclusions text,
-    casketid integer REFERENCES public.casketinventory(casketid)
+    casketid integer REFERENCES public.casketinventory(casketid),
+    -- Discontinued packages stay on old contracts but can't be picked.
+    discontinuedat timestamp with time zone,
+    discontinuedreason text
 );
 CREATE INDEX idx_package_casketid ON public.package USING btree (casketid);
 
@@ -226,10 +230,26 @@ CREATE TABLE public.contract (
     embalmingperiod integer NOT NULL,
     inclusions text,
     caseid integer NOT NULL UNIQUE REFERENCES public.deceasedrecord(caseid),
-    packageid integer NOT NULL REFERENCES public.package(packageid)
+    packageid integer NOT NULL REFERENCES public.package(packageid),
+    -- The signed physical copy: when it was signed and where it's filed.
+    physicalsigneddate date,
+    physicalcopylocation character varying(255)
 );
 CREATE INDEX idx_contract_caseid ON public.contract USING btree (caseid);
 CREATE INDEX idx_contract_packageid ON public.contract USING btree (packageid);
+
+-- Every change to a contract after it was made, with its effect on the total.
+CREATE TABLE public.contractamendment (
+    amendmentid serial PRIMARY KEY,
+    contractid integer NOT NULL REFERENCES public.contract(contractid),
+    description text NOT NULL,
+    amountchange numeric(12,2) DEFAULT 0 NOT NULL,
+    previoustotal numeric(12,2) NOT NULL,
+    newtotal numeric(12,2) NOT NULL,
+    createdby text REFERENCES public.staff(id),
+    createdat timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE INDEX idx_contractamendment_contractid ON public.contractamendment USING btree (contractid);
 
 CREATE TABLE public.document (
     documentid serial PRIMARY KEY,
@@ -238,7 +258,8 @@ CREATE TABLE public.document (
     uploaddate date DEFAULT CURRENT_DATE NOT NULL,
     verifiedby text REFERENCES public.staff(id),
     caseid integer NOT NULL REFERENCES public.deceasedrecord(caseid),
-    filename text
+    filename text,
+    rejectionreason text
 );
 CREATE INDEX idx_document_caseid ON public.document USING btree (caseid);
 CREATE INDEX idx_document_verifiedby ON public.document USING btree (verifiedby);
@@ -247,7 +268,12 @@ CREATE TABLE public.lgucase (
     lgucaseid serial PRIMARY KEY,
     reimbursementstatus public.reimbursement_status_enum NOT NULL,
     reimbursementamount double precision NOT NULL,
-    caseid integer NOT NULL UNIQUE REFERENCES public.deceasedrecord(caseid)
+    caseid integer NOT NULL UNIQUE REFERENCES public.deceasedrecord(caseid),
+    -- Reimbursement lifecycle; the intake date is deceasedrecord.datecreated.
+    documentssubmitteddate date,
+    expectedreleasedate date,
+    actualreleasedate date,
+    rejectionreason text
 );
 CREATE INDEX idx_lgucase_caseid ON public.lgucase USING btree (caseid);
 
@@ -259,6 +285,7 @@ CREATE TABLE public.lifeplan (
     caseid integer NOT NULL UNIQUE REFERENCES public.deceasedrecord(caseid),
     companyid integer NOT NULL REFERENCES public.lifeplancompany(companyid),
     use_benefits boolean DEFAULT true,
+    expirydate date,
     CONSTRAINT lifeplan_company_plannumber_key UNIQUE (companyid, plannumber)
 );
 CREATE INDEX idx_lifeplan_caseid ON public.lifeplan USING btree (caseid);
@@ -282,16 +309,22 @@ CREATE TABLE public.officialreceipt (
     amount numeric(12,2) NOT NULL,
     issuedate timestamp with time zone DEFAULT now() NOT NULL,
     reissuancecount integer DEFAULT 0 NOT NULL,
-    transactionid integer NOT NULL UNIQUE
+    transactionid integer NOT NULL
         REFERENCES public.transaction(transactionid) ON UPDATE CASCADE ON DELETE CASCADE,
     total_due numeric(12,2),
     withholding_tax numeric(12,2),
     tin text,
     discount_id text,
     pwd_discount numeric(12,2),
-    payer_name text
+    payer_name text,
+    -- Voided receipts are kept; their OR number stays used.
+    voidedat timestamp with time zone,
+    voidedby text REFERENCES public.staff(id),
+    voidreason text
 );
 COMMENT ON COLUMN public.officialreceipt.pwd_discount IS 'Amount';
+-- One receipt that isn't voided per payment.
+CREATE UNIQUE INDEX officialreceipt_transactionid_active_key ON public.officialreceipt USING btree (transactionid) WHERE (voidedat IS NULL);
 
 CREATE TABLE public.expense (
     expenseid serial PRIMARY KEY,
@@ -311,7 +344,9 @@ CREATE TABLE public.casketdelivery (
     -- Who recorded the delivery; null for deliveries recorded before this
     -- was tracked.
     recordedby character varying(100)
-        REFERENCES public.staff(id) ON UPDATE CASCADE ON DELETE RESTRICT
+        REFERENCES public.staff(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    -- Supplier receipt / invoice number shared by one delivery's lines.
+    referenceno character varying(100)
 );
 CREATE INDEX idx_casketdelivery_casketid ON public.casketdelivery USING btree (casketid);
 
@@ -404,8 +439,38 @@ CREATE TABLE public.deletion (
     -- Storage keys of uploaded files, deleted on purge.
     files text[] DEFAULT '{}'::text[] NOT NULL,
     deletedby text NOT NULL REFERENCES public.staff(id),
+    -- Why it was deleted; null for entries made before this was asked.
+    reason text,
     deletedat timestamp with time zone DEFAULT now() NOT NULL,
     purgeafter timestamp with time zone DEFAULT (now() + interval '30 days') NOT NULL
 );
 CREATE INDEX idx_deletion_purgeafter ON public.deletion USING btree (purgeafter);
 CREATE INDEX idx_deletion_deletedat ON public.deletion USING btree (deletedat DESC);
+
+-- Bodies kept in cold storage. A stay is open until it has an outcome.
+CREATE TABLE public.coldstorage (
+    storageid serial PRIMARY KEY,
+    caseid integer NOT NULL REFERENCES public.deceasedrecord(caseid),
+    startdate date DEFAULT CURRENT_DATE NOT NULL,
+    -- Fixed when the stay starts, from the turnover-days setting then.
+    turnoverdeadline date NOT NULL,
+    enddate date,
+    outcome text,
+    notes text,
+    CONSTRAINT coldstorage_outcome_check
+        CHECK (outcome IN ('claimed', 'turned_over', 'buried')),
+    CONSTRAINT coldstorage_end_check
+        CHECK ((enddate IS NULL) = (outcome IS NULL))
+);
+CREATE INDEX idx_coldstorage_caseid ON public.coldstorage USING btree (caseid);
+CREATE UNIQUE INDEX coldstorage_caseid_open_key ON public.coldstorage USING btree (caseid) WHERE (enddate IS NULL);
+
+-- Admin-editable settings.
+CREATE TABLE public.appsetting (
+    key text PRIMARY KEY,
+    value jsonb NOT NULL,
+    updatedby text REFERENCES public.staff(id),
+    updatedat timestamp with time zone DEFAULT now() NOT NULL
+);
+INSERT INTO public.appsetting (key, value)
+VALUES ('coldstorage', '{"turnoverdays": 15, "capacity": 10}'::jsonb);

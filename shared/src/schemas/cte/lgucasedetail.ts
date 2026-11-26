@@ -13,6 +13,9 @@ import { deceasedRecordSchema } from '../db/deceasedrecord';
 export const getLguCasesRowSchema = lguCaseSchema.extend({
   deceased_name: z.string(),
   servicestatus: deceasedRecordSchema.shape.servicestatus,
+  /** When the deceased was taken in (the case's creation date). */
+  datecreated: z.coerce.date(),
+  lguname: z.string().nullable().default(null),
 });
 
 export type GetLguCasesRow = z.infer<typeof getLguCasesRowSchema>;

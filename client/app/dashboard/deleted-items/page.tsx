@@ -213,6 +213,13 @@ export default function DeletedItemsPage() {
       render: (d) => d.deletedby_name || '—',
     },
     {
+      key: 'reason',
+      label: 'Reason',
+      widthClassName: 'w-60',
+      cellClassName: 'px-5 py-3 text-gray-500 wrap-break-word',
+      render: (d) => d.reason ?? '—',
+    },
+    {
       key: 'deletedat',
       label: 'Date deleted',
       widthClassName: 'w-32.5',

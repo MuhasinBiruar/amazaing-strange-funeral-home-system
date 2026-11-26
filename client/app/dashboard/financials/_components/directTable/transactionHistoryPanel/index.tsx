@@ -7,7 +7,10 @@ import {
   createOfficialReceiptFromHistory,
   getDirectTransactions,
   getOfficialReceipts,
+  voidOfficialReceipt,
 } from '@/services/financialService';
+import { useAuth } from '@/contexts/AuthProvider';
+import ReasonModal from '@/components/reasonModal';
 import SidePanel from '@/components/sidePanel';
 import { useSidePanel } from '@/components/sidePanel/useSidePanel';
 import type { Transaction, OfficialReceipt } from 'shared';
@@ -45,6 +48,11 @@ export default function TransactionHistoryPanel({
   const [receiptNumber, setReceiptNumber] = useState('');
   const [payerName, setPayerName] = useState('');
   const [isGeneratingReceipt, setIsGeneratingReceipt] = useState(false);
+  const [voiding, setVoiding] = useState<OfficialReceipt | null>(null);
+  const { isAdmin } = useAuth();
+
+  // Voided receipts stay listed but no longer cover their payment.
+  const activeReceipts = receipts.filter((r) => r.voidedat === null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -100,7 +108,7 @@ export default function TransactionHistoryPanel({
         ornumber: receiptNumber.trim(),
         payer_name: payerName.trim(),
       });
-      setReceipts([receipt]);
+      setReceipts((prev) => [receipt, ...prev]);
       setIsReceiptFormOpen(false);
       setReceiptNumber('');
       setPayerName('');
@@ -230,7 +238,65 @@ export default function TransactionHistoryPanel({
               <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
                 Official receipt
               </h3>
-              {receipts.length === 0 ? (
+              {receipts.length > 0 && (
+                <ul className="divide-y divide-gray-100">
+                  {receipts.map((r) => (
+                    <li key={r.orid} className="py-2 text-sm">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span
+                            className={`font-medium ${r.voidedat ? 'text-gray-400 line-through' : 'text-gray-900'}`}
+                          >
+                            OR #{r.ornumber}
+                          </span>
+                          {r.voidedat && (
+                            <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                              VOID
+                            </span>
+                          )}
+                          <div className="text-xs text-gray-400">
+                            {formatDate(r.issuedate)}
+                            {` · total due ${formatCurrency(Number(r.total_due))}`}
+                            {r.withholding_tax
+                              ? ` · withholding ${formatCurrency(Number(r.withholding_tax))}`
+                              : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className={r.voidedat ? 'text-gray-400' : ''}>
+                            {formatCurrency(Number(r.amount))}
+                          </span>
+                          {!r.voidedat && (
+                            <button
+                              type="button"
+                              onClick={() => void downloadReceipt(r)}
+                              className="rounded border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50"
+                            >
+                              Download PDF
+                            </button>
+                          )}
+                          {!r.voidedat && isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => setVoiding(r)}
+                              className="rounded border border-red-200 px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                            >
+                              Void
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {r.voidedat && (
+                        <p className="mt-1 text-xs text-red-700">
+                          Voided {formatDate(r.voidedat)}
+                          {r.voidreason ? `: ${r.voidreason}` : ''}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {activeReceipts.length === 0 && (
                 <>
                   <p className="text-sm text-gray-400">
                     No official receipt generated yet.
@@ -252,38 +318,6 @@ export default function TransactionHistoryPanel({
                     </button>
                   )}
                 </>
-              ) : (
-                <ul className="divide-y divide-gray-100">
-                  {receipts.map((r) => (
-                    <li
-                      key={r.orid}
-                      className="py-2 flex items-center justify-between text-sm"
-                    >
-                      <div>
-                        <span className="font-medium text-gray-900">
-                          OR #{r.ornumber}
-                        </span>
-                        <div className="text-xs text-gray-400">
-                          {formatDate(r.issuedate)}
-                          {` · total due ${formatCurrency(Number(r.total_due))}`}
-                          {r.withholding_tax
-                            ? ` · withholding ${formatCurrency(Number(r.withholding_tax))}`
-                            : ''}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span>{formatCurrency(Number(r.amount))}</span>
-                        <button
-                          type="button"
-                          onClick={() => void downloadReceipt(r)}
-                          className="rounded border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50"
-                        >
-                          Download PDF
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
               )}
             </section>
 
@@ -369,7 +403,7 @@ export default function TransactionHistoryPanel({
                   </div>
                   {t.transactionstatus === 'completed' &&
                     t.paymentcategory !== 'Refund' &&
-                    !receipts.some(
+                    !activeReceipts.some(
                       (receipt) => receipt.transactionid === t.transactionid,
                     ) && (
                       <button
@@ -396,6 +430,28 @@ export default function TransactionHistoryPanel({
           </ul>
         )}
       </div>
+
+      {voiding && (
+        <ReasonModal
+          heading={`Void OR #${voiding.ornumber}?`}
+          description="The receipt stays on record marked VOID, and its OR number can't be reused. The payment and balance don't change, and you can generate a new receipt for the payment."
+          label="Reason for voiding"
+          placeholder="e.g. Wrong payer name printed on the receipt."
+          confirmLabel="Void receipt"
+          onConfirm={async (reason) => {
+            const voided = await voidOfficialReceipt(
+              caseid,
+              voiding.orid,
+              reason,
+            );
+            setReceipts((prev) =>
+              prev.map((r) => (r.orid === voided.orid ? voided : r)),
+            );
+            setVoiding(null);
+          }}
+          onClose={() => setVoiding(null)}
+        />
+      )}
     </SidePanel>
   );
 }

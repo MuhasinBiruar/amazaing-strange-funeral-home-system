@@ -11,6 +11,7 @@ import {
   Receipt,
   CircleCheckBig,
   ClipboardCheck,
+  Snowflake,
 } from 'lucide-react';
 import type { Notification, NotificationType } from 'shared';
 
@@ -30,6 +31,8 @@ const TYPE_STYLES: Record<
   expense_recorded: { icon: Receipt, className: 'text-indigo-600' },
   service_completed: { icon: CircleCheckBig, className: 'text-green-600' },
   inventory_discrepancy: { icon: ClipboardCheck, className: 'text-red-600' },
+  cold_storage_turnover: { icon: Snowflake, className: 'text-amber-600' },
+  cold_storage_full: { icon: Snowflake, className: 'text-red-600' },
 };
 
 function timeAgo(date: Date) {

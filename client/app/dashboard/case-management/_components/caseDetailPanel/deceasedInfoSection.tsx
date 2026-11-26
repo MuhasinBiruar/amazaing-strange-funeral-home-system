@@ -140,6 +140,15 @@ export default function DeceasedInfoSection({
           />
           Advanced decomposition / open wounds
         </label>
+        <label className="mt-2 flex items-center gap-2 text-sm text-gray-700">
+          <input
+            type="checkbox"
+            checked={form.isunidentified}
+            onChange={(e) => update('isunidentified', e.target.checked)}
+            className="cursor-pointer"
+          />
+          Unidentified body (name not yet known)
+        </label>
       </div>
 
       {saveError && <p className="text-xs text-red-500">{saveError}</p>}

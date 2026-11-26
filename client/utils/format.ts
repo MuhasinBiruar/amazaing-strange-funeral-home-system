@@ -17,6 +17,22 @@ export function formatDate(value: string | number | Date | null | undefined) {
   });
 }
 
+/** Renders a moment as e.g. "Sep 7, 2026, 3:05 PM", or an em dash. */
+export function formatDateTime(
+  value: string | number | Date | null | undefined,
+) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 /** Capitalises the first letter of a lowercase enum value for display. */
 export function titleCase(value: string) {
   if (!value) return '—';

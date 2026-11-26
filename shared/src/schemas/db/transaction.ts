@@ -17,6 +17,15 @@ export const paymentCategoryEnum = z.enum([
   'Refund',
 ]);
 
+/**
+ * Categories a new payment can use. Installment is kept in
+ * {@link paymentCategoryEnum} only so older payments still read.
+ */
+export const newPaymentCategoryEnum = paymentCategoryEnum.exclude(
+  ['Installment'],
+  { error: 'Choose Down Payment, Full Payment, or Refund.' },
+);
+
 export const transactionStatusEnum = z.enum([
   'pending',
   'completed',
@@ -47,7 +56,7 @@ export const createTransactionQuerySchema = z.object({
   }),
   paymentdatetime: withNullDefault(z.coerce.date()),
   paymentmethod: paymentMethodEnum,
-  paymentcategory: paymentCategoryEnum,
+  paymentcategory: newPaymentCategoryEnum,
   receipt: createOfficialReceiptQuerySchema.optional(),
 });
 

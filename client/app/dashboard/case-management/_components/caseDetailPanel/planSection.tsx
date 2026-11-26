@@ -10,6 +10,7 @@ import LoadingButton from '@/components/loadingButton';
 import CompanySearchSelect from '@/components/companySearchSelect';
 import LguSearchSelect from '@/components/lguSearchSelect';
 import { getCasePlan, updateCasePlan } from '@/services/deceasedRecordService';
+import { toDateInputValue } from '@/utils/toDateInputValue';
 
 type PlanType = CasePlan['plantype'];
 type ReimbursementStatus = NonNullable<
@@ -24,12 +25,21 @@ interface PlanForm {
   plannumber: string;
   planholdername: string;
   totalamount: string;
+  expirydate: string;
   use_benefits: boolean;
   lguid: number | null;
   lguname: string | null;
   reimbursementstatus: ReimbursementStatus;
   reimbursementamount: string;
+  documentssubmitteddate: string;
+  expectedreleasedate: string;
+  actualreleasedate: string;
+  rejectionreason: string;
 }
+
+/** `yyyy-mm-dd` of a date-only value, or `''`. */
+const dateValue = (value: Date | null | undefined) =>
+  value ? toDateInputValue(value) : '';
 
 function toPlanForm(plan: CasePlan, deceasedName: string): PlanForm {
   const lp = plan.lifeplan;
@@ -42,12 +52,17 @@ function toPlanForm(plan: CasePlan, deceasedName: string): PlanForm {
     // Intake defaults the holder to the deceased.
     planholdername: lp?.planholdername ?? deceasedName,
     totalamount: lp?.totalamount != null ? String(lp.totalamount) : '',
+    expirydate: dateValue(lp?.expirydate),
     use_benefits: lp?.use_benefits ?? true,
     lguid: lg?.lguid ?? null,
     lguname: lg?.lguname ?? null,
     reimbursementstatus: lg?.reimbursementstatus ?? 'pending',
     reimbursementamount:
       lg?.reimbursementamount != null ? String(lg.reimbursementamount) : '',
+    documentssubmitteddate: dateValue(lg?.documentssubmitteddate),
+    expectedreleasedate: dateValue(lg?.expectedreleasedate),
+    actualreleasedate: dateValue(lg?.actualreleasedate),
+    rejectionreason: lg?.rejectionreason ?? '',
   };
 }
 
@@ -64,6 +79,7 @@ function toPayload(form: PlanForm): unknown {
         plannumber: form.plannumber,
         planholdername: form.planholdername,
         totalamount: toNumber(form.totalamount),
+        expirydate: form.expirydate || undefined,
         use_benefits: form.use_benefits,
       },
     };
@@ -75,6 +91,10 @@ function toPayload(form: PlanForm): unknown {
         lguid: form.lguid ?? undefined,
         reimbursementstatus: form.reimbursementstatus,
         reimbursementamount: toNumber(form.reimbursementamount),
+        documentssubmitteddate: form.documentssubmitteddate || null,
+        expectedreleasedate: form.expectedreleasedate || null,
+        actualreleasedate: form.actualreleasedate || null,
+        rejectionreason: form.rejectionreason.trim() || null,
       },
     };
   }
@@ -243,6 +263,20 @@ export default function PlanSection({
               </div>
 
               <div>
+                <label className={labelClass}>Plan expiry date</label>
+                <input
+                  type="date"
+                  value={form.expirydate}
+                  onChange={(e) => update('expirydate', e.target.value)}
+                  className={fieldClass}
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  The plan must still be valid on the date of death.
+                </p>
+                {fieldError('expirydate')}
+              </div>
+
+              <div>
                 <label className={labelClass}>Plan holder name</label>
                 <input
                   value={form.planholdername}
@@ -320,6 +354,66 @@ export default function PlanSection({
                   />
                   {fieldError('reimbursementamount')}
                 </div>
+              </div>
+
+              {form.reimbursementstatus === 'rejected' && (
+                <div>
+                  <label className={labelClass}>Reason for rejection</label>
+                  <textarea
+                    value={form.rejectionreason}
+                    onChange={(e) => update('rejectionreason', e.target.value)}
+                    rows={2}
+                    maxLength={500}
+                    placeholder="e.g. The LGU does not cover this barangay."
+                    className={fieldClass}
+                  />
+                  {fieldError('rejectionreason')}
+                </div>
+              )}
+
+              <div className="rounded-md border border-gray-200 p-3 space-y-3">
+                <p className="text-xs font-semibold text-gray-500">
+                  Reimbursement timeline
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelClass}>Documents submitted</label>
+                    <input
+                      type="date"
+                      value={form.documentssubmitteddate}
+                      onChange={(e) =>
+                        update('documentssubmitteddate', e.target.value)
+                      }
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Expected release</label>
+                    <input
+                      type="date"
+                      value={form.expectedreleasedate}
+                      onChange={(e) =>
+                        update('expectedreleasedate', e.target.value)
+                      }
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Actual release</label>
+                    <input
+                      type="date"
+                      value={form.actualreleasedate}
+                      onChange={(e) =>
+                        update('actualreleasedate', e.target.value)
+                      }
+                      className={fieldClass}
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-gray-500">
+                  The date taken in is the case&apos;s date created. Marking
+                  it released fills in today if no release date is entered.
+                </p>
               </div>
             </>
           )}

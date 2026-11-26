@@ -1,5 +1,6 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Printer } from 'lucide-react';
+import { printCaseRecord } from './casePrintPdf';
 import type { DocumentWithUrl } from 'shared';
 import {
   getDeceasedRecord,
@@ -59,6 +60,25 @@ export default function CaseDetailPanel({
   const [isRepresentativeSaved, setIsRepresentativeSaved] = useState(false);
 
   const [documents, setDocuments] = useState<DocumentWithUrl[]>([]);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
+
+  async function handlePrint() {
+    // Opened now, inside the click, so popup blockers allow it.
+    const tab = window.open('', '_blank');
+    tab?.document.write('<p style="font-family:sans-serif">Preparing the printout…</p>');
+    setIsPrinting(true);
+    setPrintError(null);
+    try {
+      await printCaseRecord(caseid, representativeid, contractid, tab);
+    } catch (error) {
+      console.error('Failed to build the case printout:', error);
+      tab?.close();
+      setPrintError('Could not prepare the printout. Try again.');
+    } finally {
+      setIsPrinting(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -116,6 +136,7 @@ export default function CaseDetailPanel({
           : null,
         locationofdeath: deceasedForm.locationofdeath || null,
         hasadvanceddecomposition: deceasedForm.hasadvanceddecomposition,
+        isunidentified: deceasedForm.isunidentified,
       });
       setRefreshKey((v) => v + 1);
       setIsDeceasedSaved(true);
@@ -186,6 +207,25 @@ export default function CaseDetailPanel({
 
         {!isLoading && !loadError && deceasedForm && (
           <>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {printError && (
+                <p className="text-xs text-red-500">{printError}</p>
+              )}
+              <button
+                type="button"
+                onClick={() => void handlePrint()}
+                disabled={isPrinting}
+                className="flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {isPrinting ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Printer size={14} />
+                )}
+                {contractid !== null ? 'Print case & contract' : 'Print case'}
+              </button>
+            </div>
+
             <DeceasedInfoSection
               form={deceasedForm}
               setForm={setDeceasedForm}

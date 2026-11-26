@@ -1,6 +1,8 @@
 import axios from 'axios';
 import {
+  getContractAmendmentsResponseSchema,
   getContractResponseSchema,
+  type CreateContractAmendmentQuery,
   type CreateContractQuery,
   type UpdateContractQuery,
 } from 'shared';
@@ -43,6 +45,30 @@ export async function updateContract(
     if (axios.isAxiosError(error) && error.response?.data?.error?.message)
       throw new Error(extractErrorMessage(error.response.data));
 
+    throw error;
+  }
+}
+
+/** The contract's change history, newest first. */
+export async function getContractAmendments(
+  contractid: number,
+  signal?: AbortSignal,
+) {
+  const res = await API.get(`/contracts/${contractid}/amendments`, { signal });
+  return getContractAmendmentsResponseSchema.parse(res.data).data;
+}
+
+/** Records a change or addition to the agreement; returns the contract. */
+export async function createContractAmendment(
+  contractid: number,
+  payload: CreateContractAmendmentQuery,
+) {
+  try {
+    const res = await API.post(`/contracts/${contractid}/amendments`, payload);
+    return getContractResponseSchema.parse(res.data).data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.error?.message)
+      throw new Error(extractErrorMessage(error.response.data));
     throw error;
   }
 }

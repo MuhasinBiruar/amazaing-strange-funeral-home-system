@@ -347,7 +347,6 @@ export default function DataTable<
               })}
               {canDelete && (
                 <DeleteActions
-                  title={title}
                   selected={selectedRows}
                   total={total}
                   pageTypes={rows.map((row) => deletable(row).entitytype)}

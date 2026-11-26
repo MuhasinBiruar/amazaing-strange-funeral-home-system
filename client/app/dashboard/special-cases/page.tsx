@@ -5,13 +5,15 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import z from 'zod';
 import LifeplanCompanyTable from './_components/life-plan/lifeplanCompanyTable';
 import LguTable from './_components/lgu/lguTable';
+import ColdStorageTab from './_components/coldStorage';
 
-const tabEnum = z.enum(['lifeplan', 'lgu']).catch('lifeplan');
+const tabEnum = z.enum(['lifeplan', 'lgu', 'coldstorage']).catch('lifeplan');
 type Tab = z.infer<typeof tabEnum>;
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'lifeplan', label: 'Life Plan' },
   { key: 'lgu', label: 'LGU' },
+  { key: 'coldstorage', label: 'Cold Storage' },
 ];
 
 /**
@@ -39,7 +41,7 @@ function SpecialCasesPageContent() {
             SPECIAL CASES DASHBOARD
           </span>
           <h1 className="text-2xl sm:text-3xl font-serif font-bold text-gray-900">
-            LGU & LIFE PLAN{' '}
+            LGU, LIFE PLAN & COLD STORAGE
           </h1>
           <p className="text-sm text-gray-500 mt-1">Manage special cases.</p>
         </div>
@@ -61,7 +63,13 @@ function SpecialCasesPageContent() {
             ))}
           </div>
         </div>
-        {activeTab === 'lgu' ? <LguTable /> : <LifeplanCompanyTable />}
+        {activeTab === 'lgu' ? (
+          <LguTable />
+        ) : activeTab === 'coldstorage' ? (
+          <ColdStorageTab />
+        ) : (
+          <LifeplanCompanyTable />
+        )}
       </main>
     </div>
   );

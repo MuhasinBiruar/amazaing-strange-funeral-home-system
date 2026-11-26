@@ -58,16 +58,29 @@ export const deletionSchema = z.object({
   /** What else was removed with it, e.g. "contract, 3 documents". */
   summary: z.string().nullable(),
   deletedby: z.string(),
+  /** Why it was deleted; null for entries made before this was asked. */
+  reason: z.string().nullable(),
   deletedat: z.coerce.date(),
   purgeafter: z.coerce.date(),
 });
 
 export type Deletion = z.infer<typeof deletionSchema>;
 
+/** Longest reason accepted for deleting or voiding something. */
+export const DELETION_REASON_MAX = 500;
+
+/** A required note explaining why something is deleted or voided. */
+export const deletionReasonSchema = z
+  .string({ error: 'Enter the reason.' })
+  .trim()
+  .min(1, 'Enter the reason.')
+  .max(DELETION_REASON_MAX, `Keep the reason under ${DELETION_REASON_MAX} characters.`);
+
 /** Deletes selected rows (one page at most). */
 export const deleteRecordsQuerySchema = z.object({
   entitytype: deletionEntityTypeEnum,
   ids: z.array(z.int().positive()).min(1).max(100),
+  reason: deletionReasonSchema,
 });
 
 export type DeleteRecordsQuery = z.infer<typeof deleteRecordsQuerySchema>;
@@ -76,6 +89,7 @@ export type DeleteRecordsQuery = z.infer<typeof deleteRecordsQuerySchema>;
 export const deleteAllRecordsQuerySchema = z.object({
   entitytype: deletionEntityTypeEnum,
   ids: z.array(z.int().positive()).min(1).max(10000),
+  reason: deletionReasonSchema,
   confirmation: z.literal(DELETE_ALL_CONFIRMATION, {
     error: `Type ${DELETE_ALL_CONFIRMATION} exactly to confirm.`,
   }),

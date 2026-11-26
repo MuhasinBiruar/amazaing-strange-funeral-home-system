@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { getLifeplansQuerySchema, type CreateLifeplanQuery } from 'shared';
 import * as LifeplanModel from '@/model/lifeplan';
 import type { LifeplanAgentLocals } from '@/types/controllers';
+import { assertLifeplanUsable } from '@/util/lifeplan';
 
 export async function createLifeplan(
   req: Request<{}, {}, CreateLifeplanQuery>,
@@ -12,6 +13,8 @@ export async function createLifeplan(
 ) {
   try {
     const parsed = req.body;
+    await assertLifeplanUsable(parsed.caseid, parsed.expirydate);
+
     const result = await pool.query(
       `
         INSERT INTO lifeplan (
@@ -20,8 +23,9 @@ export async function createLifeplan(
           totalamount,
           use_benefits,
           caseid,
-          companyid
-        ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING planid;`,
+          companyid,
+          expirydate
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7::date) RETURNING planid;`,
       [
         parsed.plannumber,
         parsed.planholdername,
@@ -29,6 +33,7 @@ export async function createLifeplan(
         parsed.use_benefits,
         parsed.caseid,
         parsed.companyid,
+        parsed.expirydate ? parsed.expirydate.toISOString().slice(0, 10) : null,
       ],
     );
 

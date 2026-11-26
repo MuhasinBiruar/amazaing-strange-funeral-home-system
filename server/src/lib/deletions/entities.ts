@@ -47,6 +47,8 @@ export const TABLE_NAMES: Record<string, [string, string]> = {
   burialrecord: ['burial record', 'burial records'],
   inventoryaudit: ['inventory audit', 'inventory audits'],
   contract: ['contract', 'contracts'],
+  contractamendment: ['contract change', 'contract changes'],
+  coldstorage: ['cold storage record', 'cold storage records'],
   document: ['document', 'documents'],
   lgucase: ['LGU record', 'LGU records'],
   lifeplan: ['life plan', 'life plans'],
@@ -185,6 +187,7 @@ const CASE_CHILD_TABLES: [table: string, key: string][] = [
   ['lgucase', 'lgucaseid'],
   ['lifeplan', 'planid'],
   ['transaction', 'transactionid'],
+  ['coldstorage', 'storageid'],
 ];
 
 export const ENTITIES: Record<DeletionEntityType, EntityDefinition> = {
@@ -241,6 +244,14 @@ export const ENTITIES: Record<DeletionEntityType, EntityDefinition> = {
         );
       }
       tables.push(
+        // After `contract`, so it's deleted first and restored after it.
+        await selectRows(
+          client,
+          'contractamendment',
+          'amendmentid',
+          't.contractid IN (SELECT contractid FROM contract WHERE caseid = $1)',
+          [caseid],
+        ),
         await selectRows(
           client,
           'officialreceipt',

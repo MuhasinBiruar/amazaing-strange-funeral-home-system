@@ -36,6 +36,7 @@ const SORT_COLUMNS: Record<keyof DeletionLog, string> = {
   summary: 'd.summary',
   deletedby: 'd.deletedby',
   deletedby_name: 'deletedby_name',
+  reason: 'd.reason',
   deletedat: 'd.deletedat',
   purgeafter: 'd.purgeafter',
 };
@@ -89,6 +90,7 @@ router.get(
           d.summary,
           d.deletedby,
           CONCAT_WS(' ', NULLIF(s."firstName", ''), NULLIF(s."middleName", ''), NULLIF(s."lastName", '')) AS deletedby_name,
+          d.reason,
           d.deletedat,
           d.purgeafter
       `;
@@ -184,16 +186,17 @@ router.post(
     next: NextFunction,
   ) => {
     try {
-      const { entitytype, ids } = req.body;
+      const { entitytype, ids, reason } = req.body;
       const result = await deleteRecords(
         entitytype,
         ids,
         res.locals.session.user.id,
+        reason,
       );
 
       if (result.succeeded.length > 0) {
         triggerNotificationSweep();
-        res.locals.auditAction = `${res.locals.session.user.name} ${describe('deleted', result, entitytype)}`;
+        res.locals.auditAction = `${res.locals.session.user.name} ${describe('deleted', result, entitytype)} (reason: ${reason})`;
       }
       res.json({ data: result });
     } catch (error) {
@@ -217,16 +220,17 @@ router.post(
     next: NextFunction,
   ) => {
     try {
-      const { entitytype, ids } = req.body;
+      const { entitytype, ids, reason } = req.body;
       const result = await deleteRecords(
         entitytype,
         ids,
         res.locals.session.user.id,
+        reason,
       );
 
       if (result.succeeded.length > 0) {
         triggerNotificationSweep();
-        res.locals.auditAction = `${res.locals.session.user.name} used Delete all and ${describe('deleted', result, entitytype)}`;
+        res.locals.auditAction = `${res.locals.session.user.name} used Delete all and ${describe('deleted', result, entitytype)} (reason: ${reason})`;
       }
       res.json({ data: result });
     } catch (error) {

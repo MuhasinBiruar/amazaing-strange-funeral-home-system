@@ -24,6 +24,12 @@ export async function getPackages(signal?: AbortSignal) {
   return getPackagesResponseSchema.parse(result.data).data;
 }
 
+/** One package with its casket's details. */
+export async function getPackage(packageid: number, signal?: AbortSignal) {
+  const result = await API.get(`/packages/${packageid}`, { signal });
+  return packageWithCasketSchema.parse(result.data.data);
+}
+
 /**
  * Creates a new service package.
  */
@@ -38,6 +44,32 @@ export async function createPackage(
       throw new Error(extractErrorMessage(error.response.data));
 
     console.error('Error creating package:', error);
+    throw error;
+  }
+}
+
+/** Discontinues a package so it can't be picked for new contracts. */
+export async function discontinuePackage(packageid: number, reason: string) {
+  try {
+    const res = await API.post(`/packages/${packageid}/discontinue`, {
+      reason,
+    });
+    return packageWithCasketSchema.parse(res.data.data);
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.error?.message)
+      throw new Error(extractErrorMessage(error.response.data));
+    throw error;
+  }
+}
+
+/** Makes a discontinued package available for new contracts again. */
+export async function reactivatePackage(packageid: number) {
+  try {
+    const res = await API.post(`/packages/${packageid}/reactivate`);
+    return packageWithCasketSchema.parse(res.data.data);
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.error?.message)
+      throw new Error(extractErrorMessage(error.response.data));
     throw error;
   }
 }

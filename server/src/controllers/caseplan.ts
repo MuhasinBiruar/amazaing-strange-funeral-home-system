@@ -6,6 +6,8 @@ import { refreshServiceStatuses } from '@/lib/service-status';
 import type { Locals } from '@/types/controllers';
 import { joinName } from '@/util/audit-log';
 import { withTransaction } from '@/util/with-transaction';
+import { assertLifeplanUsable } from '@/util/lifeplan';
+import { normalizeLguLifecycle } from '@/controllers/lgucase';
 import type { NextFunction, Request, Response } from 'express';
 import type { CasePlan, UpdateCasePlanQuery } from 'shared';
 import type { IdParam } from 'shared/utils';
@@ -29,6 +31,7 @@ export async function selectCasePlan(
          'planholdername', lp.planholdername,
          'totalamount', lp.totalamount,
          'use_benefits', COALESCE(lp.use_benefits, true),
+         'expirydate', lp.expirydate,
          'caseid', lp.caseid,
          'companyid', lp.companyid,
          'companyname', lc.companyname
@@ -39,7 +42,11 @@ export async function selectCasePlan(
          'reimbursementamount', lg.reimbursementamount,
          'caseid', lg.caseid,
          'lguid', lg.lguid,
-         'lguname', l.lguname
+         'lguname', l.lguname,
+         'documentssubmitteddate', lg.documentssubmitteddate,
+         'expectedreleasedate', lg.expectedreleasedate,
+         'actualreleasedate', lg.actualreleasedate,
+         'rejectionreason', lg.rejectionreason
        ) END AS lgucase
      FROM deceasedrecord dr
      LEFT JOIN lifeplan lp ON lp.caseid = dr.caseid
@@ -125,16 +132,18 @@ export const updateCasePlan = async (
 
       if (parsed.plantype === 'Life') {
         const lp = parsed.lifeplan;
+        await assertLifeplanUsable(caseid, lp.expirydate, client);
         await client.query(
           `INSERT INTO lifeplan
-             (plannumber, planholdername, totalamount, use_benefits, caseid, companyid)
-           VALUES ($1, $2, $3, $4, $5, $6)
+             (plannumber, planholdername, totalamount, use_benefits, caseid, companyid, expirydate)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::date)
            ON CONFLICT (caseid) DO UPDATE SET
              plannumber = EXCLUDED.plannumber,
              planholdername = EXCLUDED.planholdername,
              totalamount = EXCLUDED.totalamount,
              use_benefits = EXCLUDED.use_benefits,
-             companyid = EXCLUDED.companyid`,
+             companyid = EXCLUDED.companyid,
+             expirydate = EXCLUDED.expirydate`,
           [
             lp.plannumber,
             lp.planholdername,
@@ -142,6 +151,7 @@ export const updateCasePlan = async (
             lp.use_benefits,
             caseid,
             lp.companyid,
+            lp.expirydate,
           ],
         );
       } else {
@@ -150,16 +160,33 @@ export const updateCasePlan = async (
 
       if (parsed.plantype === 'LGU') {
         const lg = parsed.lgucase;
-        await client.query(
+        const saved = await client.query<{ lgucaseid: number }>(
           `INSERT INTO lgucase
-             (reimbursementstatus, reimbursementamount, caseid, lguid)
-           VALUES ($1, $2, $3, $4)
+             (reimbursementstatus, reimbursementamount, caseid, lguid,
+              documentssubmitteddate, expectedreleasedate, actualreleasedate,
+              rejectionreason)
+           VALUES ($1, $2, $3, $4, $5::date, $6::date, $7::date, NULLIF($8, ''))
            ON CONFLICT (caseid) DO UPDATE SET
              reimbursementstatus = EXCLUDED.reimbursementstatus,
              reimbursementamount = EXCLUDED.reimbursementamount,
-             lguid = EXCLUDED.lguid`,
-          [lg.reimbursementstatus, lg.reimbursementamount, caseid, lg.lguid],
+             lguid = EXCLUDED.lguid,
+             documentssubmitteddate = EXCLUDED.documentssubmitteddate,
+             expectedreleasedate = EXCLUDED.expectedreleasedate,
+             actualreleasedate = EXCLUDED.actualreleasedate,
+             rejectionreason = EXCLUDED.rejectionreason
+           RETURNING lgucaseid`,
+          [
+            lg.reimbursementstatus,
+            lg.reimbursementamount,
+            caseid,
+            lg.lguid,
+            lg.documentssubmitteddate,
+            lg.expectedreleasedate,
+            lg.actualreleasedate,
+            lg.rejectionreason,
+          ],
         );
+        await normalizeLguLifecycle(client, saved.rows[0].lgucaseid);
       } else {
         await client.query('DELETE FROM lgucase WHERE caseid = $1', [caseid]);
       }

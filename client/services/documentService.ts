@@ -33,10 +33,12 @@ export async function createDocumentRequirement(
 export async function updateDocumentVerification(
   documentid: number,
   verificationstatus: UpdateDocumentVerificationQuery['verificationstatus'],
+  rejectionreason?: string,
 ): Promise<DocumentWithUrl> {
   try {
     const result = await API.patch(`/documents/${documentid}/verification`, {
       verificationstatus,
+      rejectionreason,
     });
     return documentResponseSchema.parse(result.data).data;
   } catch (error) {

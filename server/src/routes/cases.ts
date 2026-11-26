@@ -28,6 +28,7 @@ const SORT_COLUMNS: Record<keyof Case, string> = {
   staffid: 's.id',
   total_formalin_used: 'COALESCE(fu.total_formalin_used, 0)',
   last_formalin_use_date: 'fu.last_formalin_use_date',
+  isunidentified: 'dr.isunidentified',
 };
 
 /**
@@ -52,6 +53,9 @@ router.get(
         caseid,
         representativeid,
         noBurialRecord,
+        includeUncontracted,
+        unidentifiedOnly,
+        notInColdStorage,
         formalinUsed,
         status,
         plantype,
@@ -78,7 +82,8 @@ router.get(
         r.representativeid,
         s.id AS staffid,
         COALESCE(fu.total_formalin_used, 0)::float8 AS total_formalin_used,
-        fu.last_formalin_use_date
+        fu.last_formalin_use_date,
+        dr.isunidentified
       `;
 
       const fromAndJoins = `
@@ -122,8 +127,19 @@ router.get(
 
       // The case log only lists contracted cases; looking up one case or one
       // representative's cases includes those still at intake.
-      if (caseid === undefined && representativeid === undefined)
+      if (
+        caseid === undefined &&
+        representativeid === undefined &&
+        !includeUncontracted
+      )
         whereConditions.push('c.contractid IS NOT NULL');
+
+      if (unidentifiedOnly) whereConditions.push('dr.isunidentified');
+
+      if (notInColdStorage)
+        whereConditions.push(
+          'NOT EXISTS (SELECT 1 FROM public.coldstorage cs WHERE cs.caseid = dr.caseid AND cs.enddate IS NULL)',
+        );
 
       if (noBurialRecord)
         whereConditions.push(

@@ -85,6 +85,8 @@ export function toConfirmedPackage(
   return {
     ...query,
     packageid: null,
+    discontinuedat: null,
+    discontinuedreason: null,
     caskettype: casket.caskettype,
     casket_currentstock: casket.currentstock,
   };

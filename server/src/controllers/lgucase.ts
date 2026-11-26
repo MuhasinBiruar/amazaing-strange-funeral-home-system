@@ -12,7 +12,11 @@ import {
 import type { IdParam } from 'shared/utils';
 import { BadRequestError, NotFoundError } from '@/errors';
 import { withTransaction } from '@/util/with-transaction';
-import { refreshServiceStatuses } from '@/lib/service-status';
+import {
+  refreshServiceStatuses,
+  SERVICE_STATUS_TIMEZONE,
+} from '@/lib/service-status';
+import type { PoolClient } from 'pg';
 
 const SORT_COLUMNS: Record<keyof GetLguCasesRow, string> = {
   lgucaseid: 'lc.lgucaseid',
@@ -22,7 +26,46 @@ const SORT_COLUMNS: Record<keyof GetLguCasesRow, string> = {
   lguid: 'lc.lguid',
   deceased_name: 'deceased_name',
   servicestatus: 'dr.servicestatus',
+  datecreated: 'dr.datecreated',
+  lguname: 'l.lguname',
+  documentssubmitteddate: 'lc.documentssubmitteddate',
+  expectedreleasedate: 'lc.expectedreleasedate',
+  actualreleasedate: 'lc.actualreleasedate',
+  rejectionreason: 'lc.rejectionreason',
 };
+
+/**
+ * Keeps an LGU case's lifecycle consistent after it changes: a rejection
+ * must have its reason (only kept while rejected), and a release gets
+ * today's date when none was entered.
+ *
+ * @throws BadRequestError when rejected without a reason, rolling back.
+ */
+export async function normalizeLguLifecycle(
+  client: PoolClient,
+  lgucaseid: number,
+) {
+  const result = await client.query<{
+    reimbursementstatus: string;
+    rejectionreason: string | null;
+  }>(
+    `UPDATE lgucase SET
+       rejectionreason = CASE WHEN reimbursementstatus = 'rejected'
+         THEN rejectionreason ELSE NULL END,
+       actualreleasedate = CASE
+         WHEN reimbursementstatus = 'released'
+           THEN COALESCE(actualreleasedate, timezone($2::text, now())::date)
+         ELSE actualreleasedate END
+     WHERE lgucaseid = $1
+     RETURNING reimbursementstatus, rejectionreason`,
+    [lgucaseid, SERVICE_STATUS_TIMEZONE],
+  );
+  const row = result.rows[0];
+  if (row?.reimbursementstatus === 'rejected' && !row.rejectionreason?.trim())
+    throw new BadRequestError(
+      'Enter why the LGU rejected the reimbursement (e.g. the LGU is unrelated or does not cover this case).',
+    );
+}
 
 export async function createLguCase(
   req: Request<{}, {}, CreateLguCaseQuery>,
@@ -47,6 +90,7 @@ export async function createLguCase(
           parsed.lguid,
         ],
       );
+      await normalizeLguLifecycle(client, insertResult.rows[0].lgucaseid);
       await refreshServiceStatuses(client, parsed.caseid);
       return insertResult;
     });
@@ -87,13 +131,20 @@ export async function getLguCases(
           lc.reimbursementamount,
           lc.caseid AS caseid,
           lc.lguid,
+          l.lguname,
+          lc.documentssubmitteddate,
+          lc.expectedreleasedate,
+          lc.actualreleasedate,
+          lc.rejectionreason,
           dr.servicestatus,
+          dr.datecreated,
           CONCAT_WS(' ', NULLIF(dr.firstname, ''), NULLIF(dr.middlename, ''), NULLIF(dr.lastname, '')) AS deceased_name
       `;
 
     const fromAndJoins = `
         FROM public.lgucase lc
         LEFT JOIN public.deceasedrecord dr ON lc.caseid = dr.caseid
+        LEFT JOIN public.lgu l ON l.lguid = lc.lguid
       `;
 
     // Start building `whereClause`
@@ -199,12 +250,18 @@ export async function updateLguCase(
     if (Object.keys(parsed).length === 0)
       throw new BadRequestError('No fields provided for update.');
 
+    const has = (key: keyof UpdateLguCaseQuery) => parsed[key] !== undefined;
+
     const result = await withTransaction(async (client) => {
       const updateResult = await client.query(
         `UPDATE lgucase SET
           reimbursementstatus = COALESCE($1, reimbursementstatus),
           reimbursementamount = COALESCE($2, reimbursementamount),
-          lguid = COALESCE($4, lguid)
+          lguid = COALESCE($4, lguid),
+          documentssubmitteddate = CASE WHEN $5 THEN $6::date ELSE documentssubmitteddate END,
+          expectedreleasedate = CASE WHEN $7 THEN $8::date ELSE expectedreleasedate END,
+          actualreleasedate = CASE WHEN $9 THEN $10::date ELSE actualreleasedate END,
+          rejectionreason = CASE WHEN $11 THEN NULLIF($12, '') ELSE rejectionreason END
         WHERE lgucaseid = $3
         RETURNING *`,
         [
@@ -212,13 +269,26 @@ export async function updateLguCase(
           parsed.reimbursementamount ?? null,
           id,
           parsed.lguid ?? null,
+          has('documentssubmitteddate'),
+          parsed.documentssubmitteddate ?? null,
+          has('expectedreleasedate'),
+          parsed.expectedreleasedate ?? null,
+          has('actualreleasedate'),
+          parsed.actualreleasedate ?? null,
+          has('rejectionreason'),
+          parsed.rejectionreason ?? null,
         ],
       );
-      if (updateResult.rows.length > 0)
+      if (updateResult.rows.length > 0) {
+        await normalizeLguLifecycle(client, Number(id));
         await refreshServiceStatuses(
           client,
           Number(updateResult.rows[0].caseid),
         );
+        return client.query('SELECT * FROM lgucase WHERE lgucaseid = $1', [
+          id,
+        ]);
+      }
       return updateResult;
     });
 
@@ -227,7 +297,7 @@ export async function updateLguCase(
 
     const updated = result.rows[0];
     const deceasedName = await getDeceasedName(updated.caseid);
-    res.locals.auditAction = `${res.locals.session.user.name} updated the LGU case for ${deceasedName} (status: ${updated.reimbursementstatus}, amount: ${updated.reimbursementamount})`;
+    res.locals.auditAction = `${res.locals.session.user.name} updated the LGU case for ${deceasedName} (status: ${updated.reimbursementstatus}, amount: ${updated.reimbursementamount}${updated.rejectionreason ? `, rejected because: ${updated.rejectionreason}` : ''})`;
 
     res.json({ data: updated });
   } catch (error) {
