@@ -11,6 +11,8 @@ export const notificationTypeEnum = z.enum([
   'inventory_discrepancy',
   'expense_recorded',
   'service_completed',
+  'cold_storage_turnover',
+  'cold_storage_full',
 ]);
 
 export type NotificationType = z.infer<typeof notificationTypeEnum>;
@@ -32,7 +34,14 @@ export const NOTIFICATION_CATEGORY_TYPES: Record<
   docs: ['documents_complete'],
   payments: ['full_payment', 'payment_reminder', 'expense_recorded'],
   completed: ['service_completed'],
-  stocks: ['low_casket', 'low_formalin', 'advanced_decomposition', 'inventory_discrepancy'],
+  stocks: [
+    'low_casket',
+    'low_formalin',
+    'advanced_decomposition',
+    'inventory_discrepancy',
+    'cold_storage_turnover',
+    'cold_storage_full',
+  ],
 };
 
 /**

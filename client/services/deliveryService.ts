@@ -1,6 +1,8 @@
 import {
+  createCasketDeliveryBatchResponseSchema,
   createCasketDeliveryResponseSchema,
   createFormalinDeliveryResponseSchema,
+  type CreateCasketDeliveryBatchQuery,
   getCasketDeliveriesResponseSchema,
   getFormalinDeliveriesResponseSchema,
   type CreateCasketDeliveryQuery,
@@ -17,6 +19,20 @@ export async function createCasketDelivery(payload: CreateCasketDeliveryQuery) {
       withCredentials: true,
     });
     return createCasketDeliveryResponseSchema.parse(result.data);
+  } catch (error) {
+    throw toReadableError(error, 'Failed to record casket delivery.');
+  }
+}
+
+/** Records one supplier delivery of several caskets in one request. */
+export async function createCasketDeliveryBatch(
+  payload: CreateCasketDeliveryBatchQuery,
+) {
+  try {
+    const result = await API.post('/deliveries/casket/batch', payload, {
+      withCredentials: true,
+    });
+    return createCasketDeliveryBatchResponseSchema.parse(result.data);
   } catch (error) {
     throw toReadableError(error, 'Failed to record casket delivery.');
   }

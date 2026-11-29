@@ -10,8 +10,10 @@ import requireAuth from '@/middleware/require-auth';
 import { ConflictError, NotFoundError } from '@/errors';
 import {
   createPackageQuerySchema,
+  discontinuePackageQuerySchema,
   updatePackageQuerySchema,
   type CreatePackageQuery,
+  type DiscontinuePackageQuery,
   type UpdatePackageQuery,
 } from 'shared';
 
@@ -138,6 +140,74 @@ router.patch(
       if (result.rows.length === 0) throw new NotFoundError();
 
       res.locals.auditAction = `${res.locals.session.user.name} updated package ${req.params.id}`;
+      const updated = await pool.query(
+        `${SELECT_WITH_CASKET} WHERE p.packageid = $1`,
+        [req.params.id],
+      );
+      res.json({ data: updated.rows[0] });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/**
+ * Discontinues a package instead of deleting it: contracts that use it keep
+ * it, but it can no longer be picked for new contracts.
+ */
+router.post(
+  '/:id/discontinue',
+  requireAuth,
+  validate(discontinuePackageQuerySchema),
+  async (
+    req: Request<{ id: string }, {}, DiscontinuePackageQuery>,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const result = await pool.query<{ packagename: string }>(
+        `UPDATE package
+         SET discontinuedat = now(), discontinuedreason = $1
+         WHERE packageid = $2 AND discontinuedat IS NULL
+         RETURNING packagename`,
+        [req.body.reason, req.params.id],
+      );
+      if (result.rows.length === 0)
+        throw new ConflictError(
+          'This package was not found or is already discontinued.',
+        );
+
+      res.locals.auditAction = `${res.locals.session.user.name} discontinued package ${result.rows[0].packagename} (reason: ${req.body.reason})`;
+      const updated = await pool.query(
+        `${SELECT_WITH_CASKET} WHERE p.packageid = $1`,
+        [req.params.id],
+      );
+      res.json({ data: updated.rows[0] });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/** Makes a discontinued package available for new contracts again. */
+router.post(
+  '/:id/reactivate',
+  requireAuth,
+  async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+    try {
+      const result = await pool.query<{ packagename: string }>(
+        `UPDATE package
+         SET discontinuedat = NULL, discontinuedreason = NULL
+         WHERE packageid = $1 AND discontinuedat IS NOT NULL
+         RETURNING packagename`,
+        [req.params.id],
+      );
+      if (result.rows.length === 0)
+        throw new ConflictError(
+          'This package was not found or is not discontinued.',
+        );
+
+      res.locals.auditAction = `${res.locals.session.user.name} made package ${result.rows[0].packagename} available again`;
       const updated = await pool.query(
         `${SELECT_WITH_CASKET} WHERE p.packageid = $1`,
         [req.params.id],

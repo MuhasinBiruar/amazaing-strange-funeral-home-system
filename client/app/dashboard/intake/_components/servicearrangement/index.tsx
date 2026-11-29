@@ -143,6 +143,29 @@ export default function ServiceArrangement({
             )}
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              PLAN EXPIRY DATE
+            </label>
+            <input
+              id="lifeplan_expirydate"
+              type="date"
+              value={data.lifeplan_expirydate || ''}
+              onChange={(e) => onChange('lifeplan_expirydate', e.target.value)}
+              className="w-full bg-orange-50 text-gray-900 border \
+              border-orange-200 rounded-lg p-2.5 text-sm \
+              focus:ring-orange-500 focus:border-orange-500 in-disabled:cursor-not-allowed"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              The plan must still be valid on the date of death.
+            </p>
+            {errors.lifeplan_expirydate && (
+              <p className="text-red-700 text-xs font-bold mt-1">
+                {errors.lifeplan_expirydate}
+              </p>
+            )}
+          </div>
+
           <label className="flex items-start gap-3 rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm text-gray-800">
             <input
               id="lifeplan_use_benefits"

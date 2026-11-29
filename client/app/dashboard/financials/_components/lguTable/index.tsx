@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import DataTable from '@/components/dataTable';
-import { formatCurrency, titleCase } from '@/utils/format';
+import { formatCurrency, formatDate, titleCase } from '@/utils/format';
 import type {
   DataTableColumn,
   DateRangeValue,
@@ -64,11 +64,59 @@ export default function LguTable({
       render: (l) => l.deceased_name,
     },
     {
+      key: 'lguname',
+      label: 'LGU',
+      widthClassName: 'w-40',
+      cellClassName: 'px-5 py-3 text-gray-500 wrap-break-word',
+      render: (l) => l.lguname ?? '—',
+    },
+    {
       key: 'reimbursementstatus',
       label: 'Reimbursement status',
       widthClassName: 'w-40',
-      render: (l) => <ReimbursementStatusPill status={l.reimbursementstatus} />,
-      exportValue: (l) => titleCase(l.reimbursementstatus),
+      render: (l) => (
+        <span title={l.rejectionreason ?? undefined}>
+          <ReimbursementStatusPill status={l.reimbursementstatus} />
+          {l.rejectionreason && (
+            <span className="mt-1 block max-w-40 truncate text-xs text-red-600">
+              {l.rejectionreason}
+            </span>
+          )}
+        </span>
+      ),
+      exportValue: (l) =>
+        l.rejectionreason
+          ? `${titleCase(l.reimbursementstatus)}: ${l.rejectionreason}`
+          : titleCase(l.reimbursementstatus),
+    },
+    {
+      key: 'datecreated',
+      label: 'Taken in',
+      widthClassName: 'w-32',
+      render: (l) => formatDate(l.datecreated),
+    },
+    {
+      key: 'documentssubmitteddate',
+      label: 'Docs submitted',
+      widthClassName: 'w-32',
+      render: (l) => formatDate(l.documentssubmitteddate),
+    },
+    {
+      key: 'expectedreleasedate',
+      label: 'Release (expected / actual)',
+      widthClassName: 'w-44',
+      render: (l) =>
+        l.actualreleasedate ? (
+          <span className="text-emerald-700">
+            {formatDate(l.actualreleasedate)}
+          </span>
+        ) : (
+          formatDate(l.expectedreleasedate)
+        ),
+      exportValue: (l) =>
+        l.actualreleasedate
+          ? `Released ${formatDate(l.actualreleasedate)}`
+          : `Expected ${formatDate(l.expectedreleasedate)}`,
     },
     {
       key: 'reimbursementamount',

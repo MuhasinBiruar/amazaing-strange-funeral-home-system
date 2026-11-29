@@ -45,11 +45,12 @@ export async function getDeletions({
 export async function deleteRecords(
   entitytype: DeletionEntityType,
   ids: number[],
+  reason: string,
 ) {
   try {
     const result = await API.post(
       '/deletions',
-      { entitytype, ids },
+      { entitytype, ids, reason },
       { timeout: DELETION_TIMEOUT_MS },
     );
     return deletionResultResponseSchema.parse(result.data).data;
@@ -62,12 +63,13 @@ export async function deleteRecords(
 export async function deleteAllRecords(
   entitytype: DeletionEntityType,
   ids: number[],
+  reason: string,
   confirmation: string,
 ) {
   try {
     const result = await API.post(
       '/deletions/all',
-      { entitytype, ids, confirmation },
+      { entitytype, ids, reason, confirmation },
       { timeout: DELETION_TIMEOUT_MS },
     );
     return deletionResultResponseSchema.parse(result.data).data;

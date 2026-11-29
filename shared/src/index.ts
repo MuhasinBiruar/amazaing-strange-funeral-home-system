@@ -10,6 +10,7 @@ export interface AppErrorResponse {
 }
 
 export * from './schemas/cte/case';
+export * from './schemas/cte/dashboard';
 export * from './schemas/cte/caseplan';
 export * from './schemas/cte/casepreview';
 export * from './schemas/cte/deletionlog';
@@ -31,6 +32,7 @@ export * from './schemas/db/auditlog';
 export * from './schemas/db/burialrecord';
 export * from './schemas/db/casketdelivery';
 export * from './schemas/db/casketinventory';
+export * from './schemas/db/coldstorage';
 export * from './schemas/db/contract';
 export * from './schemas/db/deceasedrecord';
 export * from './schemas/db/deletion';

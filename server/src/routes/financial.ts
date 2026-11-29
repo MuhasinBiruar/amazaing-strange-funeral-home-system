@@ -17,13 +17,16 @@ import validate from '@/middleware/validate';
 import {
   createOfficialReceiptFromHistoryQuerySchema,
   createTransactionQuerySchema,
+  voidOfficialReceiptQuerySchema,
 } from 'shared';
 import validateParams from '@/middleware/validate-params';
 import { idParamSchema } from 'shared/utils';
 import {
   createDirectOfficialReceiptFromHistory,
   getDirectOfficialReceipts,
+  voidDirectOfficialReceipt,
 } from '@/controllers/financial/officialreceipt';
+import requireAdmin from '@/middleware/require-admin';
 
 const router = Router();
 
@@ -170,6 +173,15 @@ router.post(
   validateParams(idParamSchema),
   validate(createOfficialReceiptFromHistoryQuerySchema),
   createDirectOfficialReceiptFromHistory,
+);
+
+/** Voids a receipt (admins only); a reason is required. */
+router.post(
+  '/direct/:id/official-receipts/:orid/void',
+  requireAuth,
+  requireAdmin,
+  validate(voidOfficialReceiptQuerySchema),
+  voidDirectOfficialReceipt,
 );
 
 export default router;

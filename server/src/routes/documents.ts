@@ -178,7 +178,7 @@ router.patch(
   ) => {
     try {
       const { id } = req.params;
-      const { verificationstatus } = req.body;
+      const { verificationstatus, rejectionreason } = req.body;
       const staffid = res.locals.session.user.id;
 
       const updated = await withTransaction(async (client) => {
@@ -206,17 +206,20 @@ router.patch(
         }
 
         // Approving or rejecting records who decided; resetting to pending
-        // keeps whoever was last recorded.
+        // keeps whoever was last recorded. The rejection reason only lives
+        // as long as the rejection.
         const result = await client.query(
           `UPDATE document
            SET verificationstatus = $1,
-               verifiedby = COALESCE($2, verifiedby)
+               verifiedby = COALESCE($2, verifiedby),
+               rejectionreason = $4
            WHERE documentid = $3
            RETURNING *`,
           [
             verificationstatus,
             verificationstatus === 'pending' ? null : staffid,
             id,
+            verificationstatus === 'rejected' ? rejectionreason : null,
           ],
         );
 
@@ -251,7 +254,7 @@ router.patch(
       triggerNotificationSweep();
 
       const deceasedName = await getDeceasedName(updated.caseid);
-      res.locals.auditAction = `${res.locals.session.user.name} ${VERIFICATION_VERBS[verificationstatus]} the ${updated.documenttype} document for ${deceasedName}`;
+      res.locals.auditAction = `${res.locals.session.user.name} ${VERIFICATION_VERBS[verificationstatus]} the ${updated.documenttype} document for ${deceasedName}${verificationstatus === 'rejected' ? ` (reason: ${rejectionreason})` : ''}`;
 
       res.json({ data: withUrl(updated) });
     } catch (error) {

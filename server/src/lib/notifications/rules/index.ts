@@ -6,6 +6,8 @@ import {
   financialsLink,
   formatPeso,
 } from './helpers';
+import { SERVICE_STATUS_TIMEZONE } from '@/lib/service-status';
+import { getColdStorageSettings } from '@/lib/settings';
 
 /** How often a payment reminder repeats while a balance is outstanding. */
 const PAYMENT_REMINDER_INTERVAL_DAYS = 7;
@@ -16,7 +18,73 @@ const FULL_PAYMENT_LOOKBACK_DAYS = 7;
 /** A service-completed notice is only raised for cases completed this recently. */
 const SERVICE_COMPLETED_LOOKBACK_DAYS = 7;
 
+/** Days before a cold storage turnover deadline that staff are warned. */
+const COLD_STORAGE_WARNING_DAYS = 3;
+
 export const rules: Rule[] = [
+  {
+    // A body in cold storage whose LGU turnover deadline is near or past.
+    // Resolves once the body is released.
+    type: 'cold_storage_turnover',
+    audience: ['special_case_page', 'case_page'],
+    resolvable: true,
+    refresh: true,
+    collect: async () => {
+      const result = await pool.query<{
+        storageid: number;
+        caseid: number;
+        name: string;
+        deadline: string;
+        days_left: number;
+      }>(
+        `SELECT cs.storageid, cs.caseid, ${DECEASED_NAME_SQL} AS name,
+           to_char(cs.turnoverdeadline, 'Mon FMDD, YYYY') AS deadline,
+           (cs.turnoverdeadline - timezone($1::text, now())::date)::int AS days_left
+         FROM coldstorage cs
+         JOIN deceasedrecord dr ON dr.caseid = cs.caseid
+         WHERE cs.enddate IS NULL
+           AND cs.turnoverdeadline <= timezone($1::text, now())::date + $2::int`,
+        [SERVICE_STATUS_TIMEZONE, COLD_STORAGE_WARNING_DAYS],
+      );
+      return result.rows.map((row) => ({
+        dedupekey: `cold_storage_turnover:${row.storageid}`,
+        title:
+          row.days_left < 0
+            ? 'Cold storage turnover overdue'
+            : 'Cold storage turnover due soon',
+        message:
+          row.days_left < 0
+            ? `${row.name} was due to be turned over to the LGU on ${row.deadline}. Turn the body over or record that it was claimed.`
+            : `${row.name} must be claimed or turned over to the LGU by ${row.deadline} (${row.days_left === 0 ? 'today' : `${row.days_left} day${row.days_left === 1 ? '' : 's'} left`}).`,
+        caseid: row.caseid,
+        link: '/dashboard/special-cases?tab=coldstorage',
+      }));
+    },
+  },
+  {
+    // Every refrigeration slot is in use. Resolves once one frees up.
+    type: 'cold_storage_full',
+    audience: ['special_case_page', 'case_page'],
+    resolvable: true,
+    refresh: true,
+    collect: async () => {
+      const { capacity } = await getColdStorageSettings();
+      const result = await pool.query<{ occupied: number }>(
+        'SELECT COUNT(*)::int AS occupied FROM coldstorage WHERE enddate IS NULL',
+      );
+      const { occupied } = result.rows[0];
+      if (occupied < capacity) return [];
+      return [
+        {
+          dedupekey: 'cold_storage_full',
+          title: 'Cold storage is full',
+          message: `All ${capacity} refrigeration slots are in use (${occupied} bodies). Release a body or raise the capacity before taking in another.`,
+          caseid: null,
+          link: '/dashboard/special-cases?tab=coldstorage',
+        },
+      ];
+    },
+  },
   {
     type: 'inventory_discrepancy',
     audience: ['inventory_page'],

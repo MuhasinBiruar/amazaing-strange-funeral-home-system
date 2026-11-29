@@ -24,9 +24,25 @@ export const officialReceiptSchema = z.object({
   discount_id: withNullDefault(z.string()),
   pwd_discount: withNullDefault(bigNumberSchema),
   payer_name: withNullDefault(z.string()),
+  /** Set when the receipt was voided; its OR number stays used. */
+  voidedat: z.coerce.date().nullable().default(null),
+  voidreason: z.string().nullable().default(null),
 });
 
 export type OfficialReceipt = z.infer<typeof officialReceiptSchema>;
+
+/** Voids an official receipt; the reason is required. */
+export const voidOfficialReceiptQuerySchema = z.object({
+  reason: z
+    .string({ error: 'Enter the reason.' })
+    .trim()
+    .min(1, 'Enter the reason.')
+    .max(500),
+});
+
+export type VoidOfficialReceiptQuery = z.infer<
+  typeof voidOfficialReceiptQuerySchema
+>;
 
 export const getOfficialReceiptsResponseSchema = z.object({
   data: z.array(officialReceiptSchema),

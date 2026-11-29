@@ -2,7 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArchiveRestore, ClipboardList, UserPlus } from 'lucide-react';
+import {
+  ArchiveRestore,
+  ClipboardList,
+  Snowflake,
+  UserPlus,
+} from 'lucide-react';
+import ColdStorageSettingsModal from './_components/coldStorageSettingsModal';
 import StaffPanel from './_components/staffPanel';
 import AuditLogPanel from './_components/auditLogPanel';
 import DataTable from '@/components/dataTable';
@@ -28,6 +34,7 @@ export default function AdminPage() {
 
   const [isPanelOpen, setIsPanelOpen] = useState<boolean>(false);
   const [isAuditLogOpen, setIsAuditLogOpen] = useState(false);
+  const [isColdStorageOpen, setIsColdStorageOpen] = useState(false);
   const [panelMode, setPanelMode] = useState<PanelMode>('edit');
 
   return (
@@ -53,6 +60,14 @@ export default function AdminPage() {
               <ArchiveRestore size={16} />
               Deleted Items
             </Link>
+            <button
+              type="button"
+              onClick={() => setIsColdStorageOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium px-4 py-2 hover:bg-gray-100 transition cursor-pointer"
+            >
+              <Snowflake size={16} />
+              Cold Storage
+            </button>
             <button
               type="button"
               onClick={() => setIsAuditLogOpen(true)}
@@ -126,6 +141,9 @@ export default function AdminPage() {
       )}
       {isAuditLogOpen && (
         <AuditLogPanel onClose={() => setIsAuditLogOpen(false)} />
+      )}
+      {isColdStorageOpen && (
+        <ColdStorageSettingsModal onClose={() => setIsColdStorageOpen(false)} />
       )}
       {infoModal}
     </div>

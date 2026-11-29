@@ -28,6 +28,9 @@ import lgusRouter from './routes/lgus';
 import auditLogsRouter from './routes/auditlogs';
 import deletionsRouter from './routes/deletions';
 import inventoryAuditsRouter from './routes/inventoryaudits';
+import coldStorageRouter from './routes/coldstorage';
+import settingsRouter from './routes/settings';
+import dashboardRouter from './routes/dashboard';
 
 const app = express();
 
@@ -74,6 +77,9 @@ app.use('/api/me', meRouter);
 app.use('/auditlogs', auditLogsRouter);
 app.use('/deletions', deletionsRouter);
 app.use('/inventoryaudits', inventoryAuditsRouter);
+app.use('/coldstorage', coldStorageRouter);
+app.use('/settings', settingsRouter);
+app.use('/dashboard', dashboardRouter);
 
 app.use(errorHandler);
 

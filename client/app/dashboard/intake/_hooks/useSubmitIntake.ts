@@ -84,6 +84,7 @@ export function useSubmitIntake(
         managedby: null,
         representedby: representativeId,
         hasadvanceddecomposition: formData.hasadvanceddecomposition === true,
+        isunidentified: formData.isunidentified === true,
       }));
       const caseid = generatedCaseId;
 
@@ -97,6 +98,7 @@ export function useSubmitIntake(
               .filter(Boolean)
               .join(' '),
           totalamount: Number(formData.lifeplan_totalamount),
+          expirydate: new Date(formData.lifeplan_expirydate as string),
           use_benefits: formData.lifeplan_use_benefits !== 'false',
           caseid,
           companyid: Number(formData.lifeplancompanyid),

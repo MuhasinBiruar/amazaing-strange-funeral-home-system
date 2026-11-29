@@ -22,6 +22,8 @@ export const casketDeliverySchema = z.object({
   caskettype: z.string().nullable(),
   caskettier: z.string().nullable(),
   unitcost: z.float64().nullable(),
+  /** Supplier receipt / invoice number shared by one delivery's lines. */
+  referenceno: z.string().nullable().default(null),
 });
 
 export type CasketDelivery = z.infer<typeof casketDeliverySchema>;
@@ -38,6 +40,39 @@ export const createCasketDeliveryQuerySchema = casketDeliverySchema
 export type CreateCasketDeliveryQuery = z.infer<
   typeof createCasketDeliveryQuerySchema
 >;
+
+/**
+ * One supplier delivery with several caskets: each line becomes its own
+ * `casketdelivery` row sharing the date and reference number.
+ */
+export const createCasketDeliveryBatchQuerySchema = z.object({
+  deliverydate: casketDeliverySchema.shape.deliverydate,
+  referenceno: z.string().trim().max(100).nullable().default(null),
+  items: z
+    .array(
+      createCasketDeliveryQuerySchema.pick({
+        casketid: true,
+        quantityreceived: true,
+        totalamountpaid: true,
+      }),
+    )
+    .min(1, 'Add at least one casket.')
+    .max(50, 'Record at most 50 caskets per delivery.')
+    .refine(
+      (items) => new Set(items.map((i) => i.casketid)).size === items.length,
+      'Each casket can only be listed once per delivery.',
+    ),
+});
+
+export type CreateCasketDeliveryBatchQuery = z.infer<
+  typeof createCasketDeliveryBatchQuerySchema
+>;
+
+export const createCasketDeliveryBatchResponseSchema = z.object({
+  data: z.array(casketDeliverySchema),
+  /** One line per casket still at or below its minimum after the delivery. */
+  warnings: z.array(z.string()),
+});
 
 export const getCasketDeliveriesQuerySchema = z.intersection(
   dateFilteredPaginationQuerySchema,

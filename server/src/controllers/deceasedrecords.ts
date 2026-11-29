@@ -55,8 +55,9 @@ export const createDeceasedRecord = async (
         managedby,
         representedby,
         hasadvanceddecomposition,
-        locationofdeath
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        locationofdeath,
+        isunidentified
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING *;`,
       [
         parsed.firstname,
@@ -75,6 +76,7 @@ export const createDeceasedRecord = async (
         parsed.representedby,
         parsed.hasadvanceddecomposition ?? false,
         parsed.locationofdeath,
+        parsed.isunidentified ?? false,
       ],
     );
 
@@ -143,7 +145,8 @@ export const updateDeceasedRecord = async (
         datecreated = COALESCE($9, datecreated),
         dateofdeath = COALESCE($10, dateofdeath),
         representedby = COALESCE($11, representedby),
-        hasadvanceddecomposition = COALESCE($12, hasadvanceddecomposition)
+        hasadvanceddecomposition = COALESCE($12, hasadvanceddecomposition),
+        isunidentified = COALESCE($14, isunidentified)
       WHERE caseid = $13
       RETURNING *`,
       [
@@ -160,6 +163,7 @@ export const updateDeceasedRecord = async (
         parsed.representedby ?? null,
         parsed.hasadvanceddecomposition ?? null,
         id,
+        parsed.isunidentified ?? null,
       ],
     );
 

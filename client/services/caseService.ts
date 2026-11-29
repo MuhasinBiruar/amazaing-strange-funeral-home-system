@@ -10,6 +10,9 @@ export async function getCases({
   caseid,
   representativeid,
   noBurialRecord,
+  includeUncontracted,
+  unidentifiedOnly,
+  notInColdStorage,
   formalinUsed,
   status,
   plantype,
@@ -30,6 +33,9 @@ export async function getCases({
   if (representativeid !== undefined)
     params.append('representativeid', String(representativeid));
   if (noBurialRecord) params.append('noBurialRecord', 'true');
+  if (includeUncontracted) params.append('includeUncontracted', 'true');
+  if (unidentifiedOnly) params.append('unidentifiedOnly', 'true');
+  if (notInColdStorage) params.append('notInColdStorage', 'true');
   if (formalinUsed !== undefined)
     params.append('formalinUsed', String(formalinUsed));
   if (status) params.append('status', status);

@@ -12,9 +12,11 @@ import { NotFoundError } from '@/errors';
 import { withRepeatableRead } from '@/util/with-repeatable-read';
 import { toExclusiveEndBound } from '@/util/date';
 import {
+  createCasketDeliveryBatchQuerySchema,
   createCasketDeliveryQuerySchema,
   getCasketDeliveriesQuerySchema,
   type CasketDelivery,
+  type CreateCasketDeliveryBatchQuery,
   type CreateCasketDeliveryQuery,
 } from 'shared';
 import { idParamSchema, type IdParam } from 'shared/utils';
@@ -35,6 +37,7 @@ const SORT_COLUMNS: Record<keyof CasketDelivery, string> = {
   caskettype: 'ci.caskettype',
   caskettier: 'ci.caskettier',
   unitcost: 'unitcost',
+  referenceno: 'cd.referenceno',
 };
 
 /**
@@ -50,7 +53,8 @@ const SELECT_CASKET_DELIVERY = `
     cd.totalamountpaid,
     ci.caskettype,
     ci.caskettier,
-    cd.totalamountpaid / NULLIF(cd.quantityreceived, 0) AS unitcost
+    cd.totalamountpaid / NULLIF(cd.quantityreceived, 0) AS unitcost,
+    cd.referenceno
   FROM public.casketdelivery cd
   LEFT JOIN public.casketinventory ci ON ci.casketid = cd.casketid
 ` as const;
@@ -260,6 +264,100 @@ router.post(
         data: delivery,
         warning,
       });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/**
+ * Records one supplier delivery of several caskets: each line restocks its
+ * casket and is saved as its own delivery row (sharing the date and reference
+ * number), all in one transaction, so either every line is saved or none.
+ *
+ * @remarks
+ * Responds with one `warnings` entry per casket still at or below its
+ * minimum threshold after the delivery.
+ */
+router.post(
+  '/batch',
+  requireAuth,
+  validate(createCasketDeliveryBatchQuerySchema),
+  async (
+    req: Request<{}, {}, CreateCasketDeliveryBatchQuery>,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const { deliverydate, referenceno, items } = req.body;
+      const staffid = res.locals.session.user.id;
+
+      const { deliveries, warnings } = await withTransaction(
+        async (client) => {
+          const deliveries: CasketDelivery[] = [];
+          const warnings: string[] = [];
+
+          for (const item of items) {
+            const casketResult = await client.query(
+              `UPDATE casketinventory SET currentstock = currentstock + $1
+               WHERE casketid = $2
+               RETURNING caskettype, currentstock, minimumthreshold`,
+              [item.quantityreceived, item.casketid],
+            );
+            if (casketResult.rows.length === 0)
+              throw new NotFoundError(
+                'One of the selected caskets no longer exists.',
+              );
+
+            const casket = casketResult.rows[0];
+            if (casket.currentstock <= casket.minimumthreshold)
+              warnings.push(
+                `${casket.caskettype} is still at or below its minimum threshold (${casket.currentstock} in stock, minimum ${casket.minimumthreshold}).`,
+              );
+
+            const insertResult = await client.query(
+              `INSERT INTO casketdelivery (
+                 quantityreceived, deliverydate, casketid, totalamountpaid,
+                 recordedby, referenceno
+               ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING deliveryid`,
+              [
+                item.quantityreceived,
+                deliverydate,
+                item.casketid,
+                item.totalamountpaid,
+                staffid,
+                referenceno || null,
+              ],
+            );
+
+            const deliveryResult = await client.query<CasketDelivery>(
+              `${SELECT_CASKET_DELIVERY} WHERE cd.deliveryid = $1`,
+              [insertResult.rows[0].deliveryid],
+            );
+            deliveries.push(deliveryResult.rows[0]);
+          }
+
+          return { deliveries, warnings };
+        },
+      );
+
+      triggerNotificationSweep();
+      for (const delivery of deliveries) {
+        void notifyExpenseRecorded({
+          source: 'casket',
+          id: delivery.deliveryid,
+          description: `Casket delivery: ${delivery.quantityreceived}x ${delivery.caskettype}`,
+          amount: delivery.totalamountpaid,
+          recordedby_name: res.locals.session.user.name,
+        });
+      }
+
+      const lines = deliveries
+        .map((d) => `${d.quantityreceived}x ${d.caskettype}`)
+        .join(', ');
+      res.locals.auditAction = `${res.locals.session.user.name} recorded a casket delivery${referenceno ? ` (ref. ${referenceno})` : ''}: ${lines}`;
+
+      res.status(201).json({ data: deliveries, warnings });
     } catch (error) {
       next(error);
     }

@@ -77,6 +77,12 @@ const COLUMNS: DataTableColumn<CasketDelivery, ColumnKey>[] = [
     widthClassName: 'w-35',
     render: (d) => formatDate(d.deliverydate),
   },
+  {
+    key: 'referenceno',
+    label: 'Ref. no.',
+    widthClassName: 'w-32',
+    render: (d) => d.referenceno ?? '—',
+  },
 ];
 
 /** Log of casket deliveries. */

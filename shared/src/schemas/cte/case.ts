@@ -22,6 +22,7 @@ export const caseSchema = z.object({
   staffid: z.string().nullable(),
   total_formalin_used: z.number().nonnegative().default(0),
   last_formalin_use_date: z.coerce.date().nullable().default(null),
+  isunidentified: z.boolean().default(false),
 });
 
 export type Case = z.infer<typeof caseSchema>;
@@ -35,6 +36,12 @@ export const getCasesQuerySchema = z.intersection(
     representativeid: z.coerce.number().int().positive().optional(),
     /** Only cases that don't have a burial record yet. */
     noBurialRecord: z.stringbool().optional(),
+    /** Also list cases still at intake (no contract yet). */
+    includeUncontracted: z.stringbool().optional(),
+    /** Only unidentified bodies. */
+    unidentifiedOnly: z.stringbool().optional(),
+    /** Only cases not currently in cold storage. */
+    notInColdStorage: z.stringbool().optional(),
     /** `true`: only cases with formalin usage; `false`: only cases without. */
     formalinUsed: z.stringbool().optional(),
     status: caseSchema.shape.servicestatus.optional(),

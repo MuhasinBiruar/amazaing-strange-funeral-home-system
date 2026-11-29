@@ -40,17 +40,38 @@ export const casePlanLifeplanSchema = z.object({
   totalamount: z
     .number({ error: 'Total amount is required.' })
     .positive('Total amount must be greater than zero.'),
+  /** `yyyy-mm-dd`; the plan must still be valid on the date of death. */
+  expirydate: z.iso.date({ error: "Enter the plan's expiry date." }),
   use_benefits: z.boolean(),
 });
 
-/** The LGU details an LGU case needs, as intake asks for them. */
-export const casePlanLguCaseSchema = z.object({
-  lguid: z.int32({ error: 'Please select an LGU.' }),
-  reimbursementstatus: lguCaseSchema.shape.reimbursementstatus,
-  reimbursementamount: z
-    .number({ error: 'Reimbursement amount is required.' })
-    .nonnegative('Reimbursement amount cannot be negative.'),
-});
+/** `yyyy-mm-dd`, or null when not known yet. */
+const lguDate = z.iso.date({ error: 'Enter a valid date.' }).nullable();
+
+/**
+ * The LGU details an LGU case needs, as intake asks for them, plus the
+ * reimbursement's lifecycle dates. A rejection needs its reason.
+ */
+export const casePlanLguCaseSchema = z
+  .object({
+    lguid: z.int32({ error: 'Please select an LGU.' }),
+    reimbursementstatus: lguCaseSchema.shape.reimbursementstatus,
+    reimbursementamount: z
+      .number({ error: 'Reimbursement amount is required.' })
+      .nonnegative('Reimbursement amount cannot be negative.'),
+    documentssubmitteddate: lguDate.default(null),
+    expectedreleasedate: lguDate.default(null),
+    actualreleasedate: lguDate.default(null),
+    rejectionreason: z.string().trim().max(500).nullable().default(null),
+  })
+  .refine(
+    (value) =>
+      value.reimbursementstatus !== 'rejected' || !!value.rejectionreason,
+    {
+      message: 'Enter why the LGU rejected the reimbursement.',
+      path: ['rejectionreason'],
+    },
+  );
 
 /**
  * Sets a case's plan type along with the life plan or LGU details it needs.

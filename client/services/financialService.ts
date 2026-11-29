@@ -145,12 +145,40 @@ export async function createOfficialReceiptFromHistory(
   caseid: number,
   payload: CreateOfficialReceiptFromHistoryQuery,
 ) {
-  const result = await API.post(
-    `/financial/direct/${caseid}/official-receipts`,
-    payload,
-    { withCredentials: true },
-  );
-  return getOfficialReceiptsResponseSchema.parse({
-    data: [result.data.data],
-  }).data[0];
+  try {
+    const result = await API.post(
+      `/financial/direct/${caseid}/official-receipts`,
+      payload,
+      { withCredentials: true },
+    );
+    return getOfficialReceiptsResponseSchema.parse({
+      data: [result.data.data],
+    }).data[0];
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.error?.message)
+      throw new Error(extractErrorMessage(error.response.data));
+    throw error;
+  }
+}
+
+/** Voids a receipt (admins only). Payments and the balance don't change. */
+export async function voidOfficialReceipt(
+  caseid: number,
+  orid: number,
+  reason: string,
+) {
+  try {
+    const result = await API.post(
+      `/financial/direct/${caseid}/official-receipts/${orid}/void`,
+      { reason },
+      { withCredentials: true },
+    );
+    return getOfficialReceiptsResponseSchema.parse({
+      data: [result.data.data],
+    }).data[0];
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.error?.message)
+      throw new Error(extractErrorMessage(error.response.data));
+    throw error;
+  }
 }

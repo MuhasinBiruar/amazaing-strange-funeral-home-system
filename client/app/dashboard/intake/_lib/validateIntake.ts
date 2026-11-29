@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { nameSchema, contactNumberSchema } from 'shared/utils';
 import { lguCaseSchema } from 'shared';
+import { toDateInputValue } from '@/utils/toDateInputValue';
 
 export interface IntakeValidationErrors {
   [field: string]: string;
@@ -8,6 +9,17 @@ export interface IntakeValidationErrors {
 
 const requiredText = (message: string) => z.string().trim().min(1, message);
 const optionalText = () => z.string().trim().optional();
+
+/**
+ * Whether a plan expiring on `expiry` (`yyyy-mm-dd`) had expired by the date
+ * of death, or by today when no date of death is known.
+ */
+function isLifeplanExpired(expiry: string, dateofdeath: Date | undefined) {
+  const reference = dateofdeath
+    ? toDateInputValue(dateofdeath)
+    : toDateInputValue(new Date());
+  return expiry < reference;
+}
 
 const intakeFormSchema = z
   .object({
@@ -29,6 +41,7 @@ const intakeFormSchema = z
     lifeplan_plannumber: z.string().trim().optional(),
     lifeplan_planholdername: z.string().trim().optional(),
     lifeplan_totalamount: z.string().trim().optional(),
+    lifeplan_expirydate: z.string().trim().optional(),
     lifeplan_use_benefits: z.string().default('true'),
     lguid: z.string().trim().optional(),
     lgu_reimbursementamount: z.string().trim().optional(),
@@ -102,6 +115,24 @@ const intakeFormSchema = z
     {
       error: 'Total amount must be a valid positive number.',
       path: ['lifeplan_totalamount'],
+    },
+  )
+  .refine(
+    (data) => data.plantype !== 'Life' || !!data.lifeplan_expirydate,
+    {
+      error: "Enter the plan's expiry date.",
+      path: ['lifeplan_expirydate'],
+    },
+  )
+  .refine(
+    (data) =>
+      data.plantype !== 'Life' ||
+      !data.lifeplan_expirydate ||
+      !isLifeplanExpired(data.lifeplan_expirydate, data.dateofdeath),
+    {
+      error:
+        'This life plan had already expired by the date of death (or today, if no date of death is entered), so it cannot be used.',
+      path: ['lifeplan_expirydate'],
     },
   )
   .refine(
@@ -204,6 +235,7 @@ function normalizeIntakeInput(data: Record<string, string | undefined>) {
         .filter(Boolean)
         .join(' '),
     lifeplan_totalamount: data.lifeplan_totalamount ?? '',
+    lifeplan_expirydate: data.lifeplan_expirydate ?? '',
     lifeplan_use_benefits: data.lifeplan_use_benefits ?? 'true',
     lguid: data.lguid ?? '',
     lgu_reimbursementamount: data.lgu_reimbursementamount ?? '',
@@ -256,6 +288,7 @@ const INTAKE_FIELD_ORDER: (keyof ReturnType<typeof normalizeIntakeInput>)[] = [
   'lifeplan_plannumber',
   'lifeplan_planholdername',
   'lifeplan_totalamount',
+  'lifeplan_expirydate',
   'lifeplan_use_benefits',
   'lguid',
   'lgu_reimbursementamount',

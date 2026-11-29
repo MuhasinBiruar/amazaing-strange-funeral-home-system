@@ -10,7 +10,7 @@ import { fieldClass, labelClass } from '@/components/formStyles';
 import { formatCurrency } from '@/utils/format';
 import {
   createTransactionQuerySchema,
-  paymentCategoryEnum,
+  newPaymentCategoryEnum,
   paymentMethodEnum,
 } from 'shared';
 import { toDateInputValue } from '@/utils/toDateInputValue';
@@ -47,7 +47,7 @@ export default function RecordTransactionPanel({
     paymentMethodEnum.options[0],
   );
   const [paymentcategory, setPaymentcategory] = useState<string>(
-    paymentCategoryEnum.options[0],
+    newPaymentCategoryEnum.options[0],
   );
 
   // Official receipt (optional: only sent when an OR number is typed)
@@ -81,7 +81,7 @@ export default function RecordTransactionPanel({
     setPaymentcategory(
       enteredAmount >= Math.max(paymentDue - totalPaid, 0)
         ? 'Full Payment'
-        : 'Installment',
+        : 'Down Payment',
     );
   }
 
@@ -185,6 +185,8 @@ export default function RecordTransactionPanel({
               discount_id: discountId || null,
               pwd_discount: pwdDiscount || null,
               payer_name: payerName.trim() || null,
+              voidedat: null,
+              voidreason: null,
             },
             deceasedName,
             representativeName,
@@ -268,7 +270,7 @@ export default function RecordTransactionPanel({
                 onChange={(e) => setPaymentcategory(e.target.value)}
                 className={`${fieldClass} cursor-pointer`}
               >
-                {paymentCategoryEnum.options.map((c) => (
+                {newPaymentCategoryEnum.options.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>

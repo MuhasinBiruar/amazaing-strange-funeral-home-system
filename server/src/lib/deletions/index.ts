@@ -23,6 +23,7 @@ async function deleteRecord(
   entitytype: DeletionEntityType,
   id: number,
   staffid: string,
+  reason: string,
 ): Promise<string> {
   const entity = ENTITIES[entitytype];
 
@@ -40,8 +41,8 @@ async function deleteRecord(
 
     await client.query(
       `INSERT INTO deletion (
-         entitytype, entityid, label, summary, snapshot, files, deletedby, purgeafter
-       ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, now() + make_interval(days => $8))`,
+         entitytype, entityid, label, summary, snapshot, files, deletedby, purgeafter, reason
+       ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, now() + make_interval(days => $8), $9)`,
       [
         entitytype,
         id,
@@ -51,6 +52,7 @@ async function deleteRecord(
         files,
         staffid,
         DELETION_RETENTION_DAYS,
+        reason,
       ],
     );
 
@@ -166,8 +168,11 @@ export function deleteRecords(
   entitytype: DeletionEntityType,
   ids: number[],
   staffid: string,
+  reason: string,
 ) {
-  return eachSeparately(ids, (id) => deleteRecord(entitytype, id, staffid));
+  return eachSeparately(ids, (id) =>
+    deleteRecord(entitytype, id, staffid, reason),
+  );
 }
 
 /**

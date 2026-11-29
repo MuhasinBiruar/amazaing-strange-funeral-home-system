@@ -25,9 +25,25 @@ export const packageSchema = createPackageQuerySchema.extend({
   // createPackageQuerySchema above), but a handful of packages created
   // before this feature existed still have it unset in the database.
   casketid: z.int32().nullable(),
+  /** Set when the package was discontinued; it then can't be picked. */
+  discontinuedat: z.coerce.date().nullable().default(null),
+  discontinuedreason: z.string().nullable().default(null),
 });
 
 export type Package = z.infer<typeof packageSchema>;
+
+/** Discontinues a package; the reason is required. */
+export const discontinuePackageQuerySchema = z.object({
+  reason: z
+    .string({ error: 'Enter the reason.' })
+    .trim()
+    .min(1, 'Enter the reason.')
+    .max(500),
+});
+
+export type DiscontinuePackageQuery = z.infer<
+  typeof discontinuePackageQuerySchema
+>;
 
 /**
  * A package row with its linked casket's display details. `GET /packages`

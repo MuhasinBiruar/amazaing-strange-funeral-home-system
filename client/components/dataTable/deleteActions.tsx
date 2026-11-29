@@ -77,7 +77,6 @@ async function deleteGrouped(
  * selection and refetch.
  */
 export default function DeleteActions<T>({
-  title,
   selected,
   total,
   pageTypes,
@@ -86,7 +85,6 @@ export default function DeleteActions<T>({
   loadAllRows,
   onDone,
 }: {
-  title: string;
   selected: T[];
   total: number;
   pageTypes: DeletionEntityType[];
@@ -97,6 +95,7 @@ export default function DeleteActions<T>({
 }) {
   const { infoModal, showInfo } = useInfoModal();
   const [isDeleteAllOpen, setIsDeleteAllOpen] = useState(false);
+  const [isDeleteSelectedOpen, setIsDeleteSelectedOpen] = useState(false);
 
   async function showResult(
     result: DeletionResult,
@@ -138,55 +137,27 @@ export default function DeleteActions<T>({
     });
   }
 
-  async function confirmDeleteSelected() {
-    const targets = selected.map(deletable);
-    const types = targets.map((t) => t.entitytype);
-    const noun = nounFor(types);
-    const count = targets.length;
-    let result: DeletionResult | null = null;
-    let failure: string | null = null;
+  const selectedTargets = selected.map(deletable);
+  const selectedTypes = selectedTargets.map((t) => t.entitytype);
+  const selectedNoun = nounFor(selectedTypes);
+  const selectedCount = selectedTargets.length;
 
-    await showInfo({
-      title: `Delete ${count === 1 ? `this ${noun.singular}` : `${count} ${noun.plural}`}?`,
-      message: [
-        `${count === 1 ? 'It moves' : 'They move'} to Deleted items, where an admin can restore ${count === 1 ? 'it' : 'them'} for ${DELETION_RETENTION_DAYS} days before ${count === 1 ? "it's" : "they're"} permanently deleted.`,
-        noteFor(types),
-      ]
-        .filter(Boolean)
-        .join(' '),
-      closeLabel: 'Cancel',
-      confirmLabel: 'Delete',
-      severity: 'error',
-      // Caught here so the outcome can be shown in its own modal.
-      onConfirmAction: async () => {
-        try {
-          result = await deleteGrouped(targets, deleteRecords);
-        } catch (err) {
-          failure = err instanceof Error ? err.message : 'Could not delete.';
-        }
-      },
-    });
-
-    if (failure) {
-      onDone();
-      await showInfo({
-        title: "Couldn't Delete",
-        message: failure,
-        severity: 'error',
-      });
-    } else if (result) {
-      onDone();
-      await showResult(result, types);
-    }
+  async function deleteSelected(reason: string) {
+    const result = await deleteGrouped(selectedTargets, (entitytype, ids) =>
+      deleteRecords(entitytype, ids, reason),
+    );
+    setIsDeleteSelectedOpen(false);
+    onDone();
+    await showResult(result, selectedTypes);
   }
 
-  async function deleteAll(confirmation: string) {
+  async function deleteAll(reason: string, confirmation: string) {
     const rows = await loadAllRows();
     const targets = rows.slice(0, DELETE_ALL_MAX).map(deletable);
     if (targets.length === 0) throw new Error('There is nothing to delete.');
 
     const result = await deleteGrouped(targets, (entitytype, ids) =>
-      deleteAllRecords(entitytype, ids, confirmation),
+      deleteAllRecords(entitytype, ids, reason, confirmation),
     );
     setIsDeleteAllOpen(false);
     onDone();
@@ -203,7 +174,7 @@ export default function DeleteActions<T>({
       {selected.length > 0 && (
         <button
           type="button"
-          onClick={() => void confirmDeleteSelected()}
+          onClick={() => setIsDeleteSelectedOpen(true)}
           className="flex items-center gap-1.5 text-sm border border-red-200 bg-white text-red-600 rounded-md px-3 py-1.5 hover:bg-red-50 cursor-pointer"
         >
           <Trash2 size={14} />
@@ -224,12 +195,29 @@ export default function DeleteActions<T>({
         </button>
       )}
 
+      {isDeleteSelectedOpen && selectedCount > 0 && (
+        <DeleteAllModal
+          heading={`Delete ${selectedCount === 1 ? `this ${selectedNoun.singular}` : `${selectedCount} ${selectedNoun.plural}`}?`}
+          description={[
+            `${selectedCount === 1 ? 'It moves' : 'They move'} to Deleted items, where an admin can restore ${selectedCount === 1 ? 'it' : 'them'} for ${DELETION_RETENTION_DAYS} days before ${selectedCount === 1 ? "it's" : "they're"} permanently deleted.`,
+            noteFor(selectedTypes),
+          ].filter(Boolean)}
+          requireTypedConfirmation={false}
+          confirmLabel="Delete"
+          onConfirm={(reason) => deleteSelected(reason)}
+          onClose={() => setIsDeleteSelectedOpen(false)}
+        />
+      )}
+
       {isDeleteAllOpen && (
         <DeleteAllModal
-          title={title}
-          total={total}
-          plural={total === 1 ? allNoun.singular : allNoun.plural}
-          note={noteFor(pageTypes) || undefined}
+          heading={`Delete all ${total} ${total === 1 ? allNoun.singular : allNoun.plural}?`}
+          description={[
+            `All ${total} ${total === 1 ? allNoun.singular : allNoun.plural} matching this table's current search and filters move to Deleted items. An admin can restore them for ${DELETION_RETENTION_DAYS} days, after which they're permanently deleted.`,
+            noteFor(pageTypes),
+          ].filter(Boolean)}
+          requireTypedConfirmation
+          confirmLabel="Delete all"
           onConfirm={deleteAll}
           onClose={() => setIsDeleteAllOpen(false)}
         />

@@ -40,6 +40,8 @@ export type CreateDocumentRequirement = z.infer<
 
 export const documentSchema = createDocumentQuerySchema.extend({
   documentid: z.int(),
+  /** Why it was rejected; set only while `verificationstatus` is `rejected`. */
+  rejectionreason: z.string().nullable().default(null),
 });
 
 export type Document = z.infer<typeof documentSchema>;
@@ -55,9 +57,20 @@ export type DocumentWithUrl = z.infer<typeof documentWithUrlSchema>;
  * Approving (`verified`), rejecting, or resetting (`pending`) a submitted
  * document. The staff member making the change is taken from the session.
  */
-export const updateDocumentVerificationQuerySchema = z.object({
-  verificationstatus: createDocumentQuerySchema.shape.verificationstatus,
-});
+export const updateDocumentVerificationQuerySchema = z
+  .object({
+    verificationstatus: createDocumentQuerySchema.shape.verificationstatus,
+    /** Required when rejecting; ignored otherwise. */
+    rejectionreason: z.string().trim().max(500).optional(),
+  })
+  .refine(
+    (value) =>
+      value.verificationstatus !== 'rejected' || !!value.rejectionreason,
+    {
+      message: 'Enter the reason for rejecting this document.',
+      path: ['rejectionreason'],
+    },
+  );
 
 export type UpdateDocumentVerificationQuery = z.infer<
   typeof updateDocumentVerificationQuerySchema

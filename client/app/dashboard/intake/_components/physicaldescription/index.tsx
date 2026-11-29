@@ -45,6 +45,22 @@ export default function PhysicalDescription({
           </span>
         </span>
       </label>
+      <label className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={data.isunidentified === true}
+          onChange={(e) => onChange('isunidentified', e.target.checked)}
+          className="mt-0.5 accent-indigo-600"
+        />
+        <span>
+          Unidentified body
+          <span className="block text-xs text-gray-500">
+            The name isn&apos;t known yet (e.g. brought in by police). Enter a
+            placeholder name such as &quot;Unknown&quot; and track the body
+            under Special Cases → Cold Storage.
+          </span>
+        </span>
+      </label>
     </section>
   );
 }

@@ -68,6 +68,8 @@ export default function GuidedPicker({
   }
 
   const matching = (packages ?? []).filter((p) => {
+    // Discontinued packages stay on old contracts but can't be picked.
+    if (p.discontinuedat !== null) return false;
     if (p.packagetype !== packagetype) return false;
     if (lifeplanAmount === undefined) return true;
 

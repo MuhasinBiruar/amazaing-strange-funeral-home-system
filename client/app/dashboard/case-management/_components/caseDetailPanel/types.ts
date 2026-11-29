@@ -12,6 +12,7 @@ export interface DeceasedForm {
   dateofdeath: string;
   locationofdeath: string;
   hasadvanceddecomposition: boolean;
+  isunidentified: boolean;
 }
 
 export function toDeceasedForm(record: DeceasedRecord): DeceasedForm {
@@ -26,6 +27,7 @@ export function toDeceasedForm(record: DeceasedRecord): DeceasedForm {
     dateofdeath: toDateInputValue(record.dateofdeath),
     locationofdeath: record.locationofdeath ?? '',
     hasadvanceddecomposition: record.hasadvanceddecomposition,
+    isunidentified: record.isunidentified,
   };
 }
 
